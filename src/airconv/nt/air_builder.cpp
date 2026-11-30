@@ -1354,7 +1354,7 @@ AIRBuilder::CreateSIMDBallot(Value *Cond) {
 
   return builder.CreateCall(
       getModule()->getOrInsertFunction(
-          "air.simd_ballot", FunctionType::get(builder.getInt64Ty(), {builder.getInt1Ty()}, false), Attrs
+          "air.simd_ballot.i64", FunctionType::get(builder.getInt64Ty(), {builder.getInt1Ty()}, false), Attrs
       ),
       {Cond}
   );
