@@ -269,6 +269,7 @@ public:
   HRESULT STDMETHODCALLTYPE RegisterVideoMemoryBudgetChangeNotificationEvent(
       HANDLE event, DWORD *cookie) override {
     *cookie = 0;
+    SetEvent(event);
     return S_OK;
   }
 
