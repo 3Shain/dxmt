@@ -82,6 +82,11 @@ inline BOOL ReleaseSemaphore(HANDLE hSemaphore,
   return FALSE;
 }
 
+inline BOOL SetEvent(HANDLE hEvent) {
+  dxmt::Logger::warn("SetEvent not implemented.");
+  return FALSE;
+}
+
 inline BOOL CloseHandle(HANDLE hObject) {
   dxmt::Logger::warn("CloseHandle not implemented.");
   return FALSE;

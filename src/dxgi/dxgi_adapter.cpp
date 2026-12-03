@@ -2,6 +2,7 @@
 #include "com/com_pointer.hpp"
 #include "dxgi_options.hpp"
 #include "util_string.hpp"
+#include "util_win32_compat.h"
 #include "log/log.hpp"
 #include "wsi_monitor.hpp"
 #include "dxgi_interfaces.h"
