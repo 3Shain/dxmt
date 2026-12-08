@@ -92,18 +92,17 @@ public:
     descFs.Windowed = pDesc->Windowed;
 
     IDXGISwapChain1 *swapChain = nullptr;
-    HRESULT hr = CreateSwapChainForHwnd(pDevice, pDesc->OutputWindow, &desc,
+    HRESULT hr = CreateSwapChainBase(pDevice, pDesc->OutputWindow, &desc,
                                         &descFs, nullptr, &swapChain);
 
     *ppSwapChain = swapChain;
     return hr;
   }
 
-  DXMT_HOTPATCHABLE
-  HRESULT STDMETHODCALLTYPE CreateSwapChainForHwnd(
+  HRESULT CreateSwapChainBase(
       IUnknown *pDevice, HWND hWnd, const DXGI_SWAP_CHAIN_DESC1 *pDesc,
       const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *pFullscreenDesc,
-      IDXGIOutput *pRestrictToOutput, IDXGISwapChain1 **ppSwapChain) final {
+      IDXGIOutput *pRestrictToOutput, IDXGISwapChain1 **ppSwapChain) {
     InitReturnPtr(ppSwapChain);
 
     if (!ppSwapChain || !pDesc || !hWnd || !pDevice)
@@ -136,6 +135,15 @@ public:
 
     return swapchain_factory->CreateSwapChain(this, hWnd, &desc, &fsDesc,
                                               ppSwapChain);
+  }
+
+  DXMT_HOTPATCHABLE
+  HRESULT STDMETHODCALLTYPE CreateSwapChainForHwnd(
+      IUnknown *pDevice, HWND hWnd, const DXGI_SWAP_CHAIN_DESC1 *pDesc,
+      const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *pFullscreenDesc,
+      IDXGIOutput *pRestrictToOutput, IDXGISwapChain1 **ppSwapChain) final {
+    return CreateSwapChainBase(pDevice, hWnd, pDesc, pFullscreenDesc,
+                               pRestrictToOutput, ppSwapChain);
   }
 
   DXMT_HOTPATCHABLE
