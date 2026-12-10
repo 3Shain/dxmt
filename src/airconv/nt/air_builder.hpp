@@ -109,7 +109,10 @@ class AIRBuilderOptions {
 public:
   bool sampleNaNToZero = false;
   bool defuseFma = false;
+  bool arrayReinterpretation = false;
 };
+
+struct TextureOperationInfo;
 
 class AIRBuilder {
 public:
@@ -121,6 +124,32 @@ public:
       options(options) {}
 
   /* Texture Operations */
+
+  Texture::ResourceKind
+  GetReinterpretedKind(Texture::ResourceKind Kind) {
+    if (!options.arrayReinterpretation)
+      return Kind;
+    switch (Kind) {
+    case Texture::texture1d:
+      return Texture::texture1d_array;
+    case Texture::texture2d:
+      return Texture::texture2d_array;
+    case Texture::depth2d:
+      return Texture::depth2d_array;
+    case Texture::texture2d_ms:
+      return Texture::texture2d_ms_array;
+    case Texture::depth2d_ms:
+      return Texture::depth2d_ms_array;
+    case Texture::texturecube:
+      return Texture::texturecube_array;
+    case Texture::depthcube:
+      return Texture::depthcube_array;
+    default:
+      return Kind;
+    }
+  }
+
+  TextureOperationInfo const &GetTextureInfo(Texture::ResourceKind Kind);
 
   std::pair<Value *, Value *>
   CreateSample(
@@ -533,7 +562,7 @@ public:
   Type *getTextureHandleType(Texture::ResourceKind Kind);
   Type *
   getTextureHandleType(const Texture &Texture) {
-    return getTextureHandleType(Texture.kind);
+    return getTextureHandleType(GetReinterpretedKind(Texture.kind));
   }
   Type *getTexelType(const Texture &Texture);
   Type *getTexelGatherType(const Texture &Texture);
@@ -604,7 +633,7 @@ protected:
 
   Value *
   GetOffset(const Texture &Texture, const int32_t ImmOffset[3]) {
-    switch (Texture.kind) {
+    switch (GetReinterpretedKind(Texture.kind)) {
     case Texture::texture1d:
     case Texture::texture1d_array:
       return getInt(ImmOffset[0]);
