@@ -498,7 +498,7 @@ public:
     WMT::Reference<WMT::Function> vs_func, ps_func;
 
     SM50_SHADER_COMMON_DATA common;
-    common.flags = {};
+    common.flags = SM50_SHADER_FLAG_ARRAY_REINTERPRETATION;
     common.type = SM50_SHADER_COMMON;
     common.metal_version = SM50_SHADER_METAL_310;
     common.next = nullptr;
@@ -739,7 +739,7 @@ public:
     WMT::Reference<WMT::Function> vsgs_func_strip, vsgs_func_nonstrip, gs_func_strip, gs_func_nonstrip, ps_func;
 
     SM50_SHADER_COMMON_DATA common;
-    common.flags = {};
+    common.flags = SM50_SHADER_FLAG_ARRAY_REINTERPRETATION;
     common.type = SM50_SHADER_COMMON;
     common.metal_version = SM50_SHADER_METAL_310;
     common.next = nullptr;
@@ -970,7 +970,7 @@ public:
     WMT::Reference<WMT::Function> vshs_func, ds_func, ps_func;
 
     SM50_SHADER_COMMON_DATA common;
-    common.flags = {};
+    common.flags = SM50_SHADER_FLAG_ARRAY_REINTERPRETATION;
     common.type = SM50_SHADER_COMMON;
     common.metal_version = SM50_SHADER_METAL_310;
     common.next = nullptr;
