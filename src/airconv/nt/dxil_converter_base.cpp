@@ -1434,7 +1434,8 @@ Converter::EmitGetDimensions(CallInst &Call) {
   Value *C1 = llvm::UndefValue::get(ir.getInt32Ty());
   Value *C2 = llvm::UndefValue::get(ir.getInt32Ty());
   Value *C3 = llvm::UndefValue::get(ir.getInt32Ty());
-  Value *C4 = llvm::UndefValue::get(ir.getInt32Ty());
+  Value *MipCount = ir.getInt32(1);
+  Value *NumSamples = nullptr;
 
   if (auto Descriptor = GetTextureDescriptor(*Handle)) {
     auto Texture = MakeTexture(*Descriptor);
@@ -1444,59 +1445,69 @@ Converter::EmitGetDimensions(CallInst &Call) {
       break;
     case Texture::texture1d:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, *Level);
-      C4 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_mip_levels, nullptr);
       break;
     case Texture::texture1d_array:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, *Level);
       C2 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::array_length, nullptr);
-      C4 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_mip_levels, nullptr);
       break;
     case Texture::texture2d:
     case Texture::depth2d:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, *Level);
       C2 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::height, *Level);
-      C4 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_mip_levels, nullptr);
       break;
     case Texture::texture2d_array:
     case Texture::depth2d_array:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, *Level);
       C2 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::height, *Level);
       C3 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::array_length, nullptr);
-      C4 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_mip_levels, nullptr);
       break;
     case Texture::texture3d:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, *Level);
       C2 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::height, *Level);
       C3 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::depth, *Level);
-      C4 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_mip_levels, nullptr);
       break;
     case Texture::texturecube:
     case Texture::depthcube:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, *Level);
       C2 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::height, *Level);
-      C4 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_mip_levels, nullptr);
       break;
     case Texture::texturecube_array:
     case Texture::depthcube_array:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, *Level);
       C2 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::height, *Level);
       C3 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::array_length, nullptr);
-      C4 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_mip_levels, nullptr);
       break;
     case Texture::texture2d_ms:
     case Texture::depth_2d_ms:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, nullptr);
       C2 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::height, nullptr);
-      C4 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_samples, nullptr);
+      NumSamples = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_samples, nullptr);
       break;
     case Texture::texture2d_ms_array:
     case Texture::depth_2d_ms_array:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, nullptr);
       C2 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::height, nullptr);
       C3 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::array_length, nullptr);
-      C4 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_samples, nullptr);
+      NumSamples = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_samples, nullptr);
       break;
     }
+
+    llvm::Value * OutOfRange = ir.getInt1(false);
+    switch (Descriptor->ResourceKindLogical) {
+    case llvm::air::Texture::texture_buffer:
+    case llvm::air::Texture::texture2d_ms:
+    case llvm::air::Texture::texture2d_ms_array:
+    case llvm::air::Texture::depth_2d_ms:
+    case llvm::air::Texture::depth_2d_ms_array:
+      break;
+    default:
+      MipCount = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::num_mip_levels, ir.getInt32(0));
+      OutOfRange = ir.CreateICmpUGE(Level.get(), MipCount);
+      break;
+    }
+    C1 = ir.CreateSelect(OutOfRange, ir.getInt32(0), C1);
+    C2 = ir.CreateSelect(OutOfRange, ir.getInt32(0), C2);
+    C3 = ir.CreateSelect(OutOfRange, ir.getInt32(0), C3);
   } else if (auto Buffer = GetBufferDescriptor(*Handle)) {
     C1 = ir.CreateTrunc(Buffer->Metadata, air.getIntTy());
     if (Buffer->StructureStride) {
@@ -1510,7 +1521,7 @@ Converter::EmitGetDimensions(CallInst &Call) {
   Ret = ir.CreateInsertValue(Ret, C1, {0u});
   Ret = ir.CreateInsertValue(Ret, C2, {1u});
   Ret = ir.CreateInsertValue(Ret, C3, {2u});
-  Ret = ir.CreateInsertValue(Ret, C4, {3u});
+  Ret = ir.CreateInsertValue(Ret, NumSamples ? NumSamples : MipCount, {3u});
   return Ret;
 }
 

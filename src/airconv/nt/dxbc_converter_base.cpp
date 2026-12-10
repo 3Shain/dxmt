@@ -2133,11 +2133,17 @@ Converter::operator()(const InstResourceInfo &resinfo) {
   case llvm::air::Texture::texture2d_ms_array:
   case llvm::air::Texture::depth_2d_ms:
   case llvm::air::Texture::depth_2d_ms_array:
+    Level = ir.getInt32(0);
     break;
   default:
     MipCount = air.CreateTextureQuery(Tex->Texture, Tex->Handle, Texture::num_mip_levels, ir.getInt32(0));
     break;
   }
+
+  auto *OutOfRange = ir.CreateICmpUGE(Level, MipCount);
+  X = ir.CreateSelect(OutOfRange, ir.getInt32(0), X);
+  Y = ir.CreateSelect(OutOfRange, ir.getInt32(0), Y);
+  Z = ir.CreateSelect(OutOfRange, ir.getInt32(0), Z);
 
   switch (resinfo.modifier) {
   case InstResourceInfo::M::none: {
