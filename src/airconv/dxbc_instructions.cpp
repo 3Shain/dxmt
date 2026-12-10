@@ -188,12 +188,13 @@ auto readSrcOperandSwizzle(const microsoft::D3D10ShaderBinary::COperandBase &O
       .w = (uint8_t)O.m_ComponentName,
     };
   }
-  case D3D10_SB_OPERAND_4_COMPONENT_MASK_MODE: {
-    DXASSERT_DXBC(false && "can not read swizzle from mask");
-    // DXASSERT_DXBC(O.m_WriteMask >> 4 == 0b1111);
-    // return swizzle_identity;
+  case D3D10_SB_OPERAND_4_COMPONENT_MASK_MODE:
+    // Source operands can be encoded in mask mode (seen with shaders compiled
+    // by d3dcompiler_46e). Components are then read in order; falling off the
+    // end of this function returned an uninitialized swizzle.
+    return swizzle_identity;
   }
-  }
+  return swizzle_identity;
 }
 
 auto readSrcOperandCommon(
