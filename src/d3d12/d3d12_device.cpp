@@ -362,6 +362,15 @@ public:
       out->SharedResourceCompatibilityTier = D3D12_SHARED_RESOURCE_COMPATIBILITY_TIER_0;
       return S_OK;
     }
+    case D3D12_FEATURE_D3D12_OPTIONS5: {
+      if (DataSize != sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS5))
+        return E_INVALIDARG;
+      auto *out = reinterpret_cast<D3D12_FEATURE_DATA_D3D12_OPTIONS5 *>(pFeatureData);
+      out->RaytracingTier = D3D12_RAYTRACING_TIER_NOT_SUPPORTED;
+      out->RenderPassesTier = D3D12_RENDER_PASS_TIER_0;
+      out->SRVOnlyTiledResourceTier3 = FALSE;
+      return S_OK;
+    }
     case D3D12_FEATURE_D3D12_OPTIONS7: {
       if (DataSize != sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS7))
         return E_INVALIDARG;
