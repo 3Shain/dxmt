@@ -188,10 +188,9 @@ auto readSrcOperandSwizzle(const microsoft::D3D10ShaderBinary::COperandBase &O
       .w = (uint8_t)O.m_ComponentName,
     };
   }
-  case D3D10_SB_OPERAND_4_COMPONENT_MASK_MODE: {
+  default: {
     DXASSERT_DXBC(false && "can not read swizzle from mask");
-    // DXASSERT_DXBC(O.m_WriteMask >> 4 == 0b1111);
-    // return swizzle_identity;
+    return swizzle_identity;
   }
   }
 }
