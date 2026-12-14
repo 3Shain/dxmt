@@ -367,7 +367,8 @@ public:
     }
 
     info.raster_sample_count = pDesc->SampleDesc.Count;
-    info.support_indirect_command_buffers = true;
+    info.support_indirect_command_buffers =
+        std::is_same_v<RenderPipelineInfo, WMTMeshRenderPipelineInfo> ? device_->mesh_icb_supported : true;
 
     info.alpha_to_coverage_enabled = pDesc->BlendState.AlphaToCoverageEnable && !ref_ps.PixelShader.HasCoverageOutput;
 
