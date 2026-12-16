@@ -62,10 +62,11 @@ private:
       TResourceViewBase<tag_unordered_access_view<DeviceTexture<tag_texture>>>;
   class TextureUAV : public UAVBase {
   public:
-    TextureUAV(const TextureViewDescriptor &descriptor,
-               const tag_unordered_access_view<>::DESC1 *pDesc,
-               DeviceTexture *pResource, MTLD3D11Device *pDevice)
-        : UAVBase(pDesc, pResource, pDevice) {
+    TextureUAV(
+        const TextureViewDescriptor &descriptor, const tag_unordered_access_view<>::DESC1 *pDesc,
+        DeviceTexture *pResource, MTLD3D11Device *pDevice, uint64_t metadata
+    ) :
+        UAVBase(pDesc, pResource, pDevice) {
       this->texture_ = pResource->texture_.ptr();
       this->view_id_ = this->texture_->createView(descriptor);
       this->subset_ = ResourceSubsetState(
@@ -73,6 +74,7 @@ private:
         this->texture_->miplevelCount(),
         this->texture_->arrayLength()
       );
+      this->slice_ = metadata;
     }
   };
 
@@ -271,8 +273,9 @@ public:
     } else {
       arraySize = this->desc.ArraySize;
     }
+    uint64_t metadata = 0;
     if (FAILED(InitializeAndNormalizeViewDescriptor(
-            this->m_parent, this->desc.MipLevels, arraySize, this->texture_.ptr(), finalDesc, descriptor
+            this->m_parent, this->desc.MipLevels, arraySize, this->texture_.ptr(), finalDesc, descriptor, metadata
         ))) {
       ERR("DeviceTexture: Failed to create texture UAV");
       return E_FAIL;
@@ -280,7 +283,7 @@ public:
     if (!ppView) {
       return S_FALSE;
     }
-    *ppView = ref(new TextureUAV(descriptor, &finalDesc, this, this->m_parent));
+    *ppView = ref(new TextureUAV(descriptor, &finalDesc, this, this->m_parent, metadata));
     return S_OK;
   };
 

@@ -621,6 +621,12 @@ HRESULT InitializeAndNormalizeViewDescriptor(
 
 template <typename VIEW_DESC>
 HRESULT InitializeAndNormalizeViewDescriptor(
+    MTLD3D11Device *pDevice, unsigned MiplevelCount, unsigned DepthOrArraySize, Texture *pTexture, VIEW_DESC &ViewDesc,
+    TextureViewDescriptor &Descriptor, UINT64 &Metadata
+);
+
+template <typename VIEW_DESC>
+HRESULT InitializeAndNormalizeViewDescriptor(
     MTLD3D11Device *pDevice, unsigned MiplevelCount, unsigned ArraySize, Texture* pTexture,
     VIEW_DESC &ViewDesc, MTL_RENDER_PASS_ATTACHMENT_DESC &AttachmentDesc, TextureViewDescriptor &Descriptor
 );

@@ -216,11 +216,16 @@ InitializeAndNormalizeViewDescriptor(
   return E_FAIL;
 }
 
+inline uint64_t
+UAV3DMetadata(uint32_t wsize, uint32_t first_wslice) {
+  return ((uint64_t)wsize << 32) | (uint64_t)first_wslice;
+}
+
 template <>
 HRESULT
 InitializeAndNormalizeViewDescriptor(
     MTLD3D11Device *pDevice, unsigned MiplevelCount, unsigned ArraySize, Texture *pTexture,
-    D3D11_UNORDERED_ACCESS_VIEW_DESC1 &ViewDesc, TextureViewDescriptor &Descriptor
+    D3D11_UNORDERED_ACCESS_VIEW_DESC1 &ViewDesc, TextureViewDescriptor &Descriptor, UINT64 &Metadata
 ) {
   MTL_DXGI_FORMAT_DESC metal_format;
   if (FAILED(MTLQueryDXGIFormat(pDevice->GetMTLDevice(), ViewDesc.Format,
@@ -293,21 +298,14 @@ InitializeAndNormalizeViewDescriptor(
     if (~ViewDesc.Texture3D.WSize == 0)
       ViewDesc.Texture3D.WSize = ArraySize - ViewDesc.Texture3D.FirstWSlice;
     if (TextureType == WMTTextureType3D) {
-
-      if (ViewDesc.Texture3D.FirstWSlice == 0) {
-        if (ViewDesc.Texture3D.WSize != ArraySize) {
-          WARN("Created a subview of 3D texture.");
-        }
-        Descriptor.type = WMTTextureType3D;
-        Descriptor.format = metal_format.PixelFormat;
-        Descriptor.firstMiplevel = ViewDesc.Texture3D.MipSlice;
-        Descriptor.miplevelCount = 1;
-        Descriptor.firstArraySlice = 0;
-        Descriptor.arraySize = 1;
-        return S_OK;
-      }
-      ERR("tex3d uav creation not properly handled: ", ViewDesc.Texture3D.FirstWSlice, ":", ViewDesc.Texture3D.WSize,
-          ":", ArraySize);
+      Descriptor.type = WMTTextureType3D;
+      Descriptor.format = metal_format.PixelFormat;
+      Descriptor.firstMiplevel = ViewDesc.Texture3D.MipSlice;
+      Descriptor.miplevelCount = 1;
+      Descriptor.firstArraySlice = 0;
+      Descriptor.arraySize = 1;
+      Metadata = UAV3DMetadata(ViewDesc.Texture3D.WSize, ViewDesc.Texture3D.FirstWSlice);
+      return S_OK;
     }
     break;
   }
