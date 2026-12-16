@@ -1339,7 +1339,14 @@ Converter::EmitTextureStore(CallInst &Call) {
   if (!Mask)
     return unsupported("dxil: non-constant textureStore mask");
 
-  auto Address = BuildRwAddress(Descriptor->ResourceKindLogical, *C0, *C1, *C2, nullptr, 0, 0, 0);
+  auto WSlice = *C2;
+  if (Descriptor->ResourceKindLogical == llvm::air::Texture::texture3d) {
+    auto *OOB = ir.CreateICmpUGE(WSlice, ir.CreateTrunc(ir.CreateLShr(Descriptor->Metadata, 32uLL), air.getIntTy()));
+    WSlice = ir.CreateAdd(WSlice, ir.CreateTrunc(Descriptor->Metadata, air.getIntTy()));
+    WSlice = ir.CreateSelect(OOB, llvm::ConstantInt::getAllOnesValue(WSlice->getType()), WSlice);
+  }
+
+  auto Address = BuildRwAddress(Descriptor->ResourceKindLogical, *C0, *C1, WSlice, nullptr, 0, 0, 0);
   if (!Address)
     return Address.takeError();
 
@@ -1388,7 +1395,15 @@ Converter::EmitTextureLoad(CallInst &Call) {
   int32_t O1 = tryGetI32(Call.getArgOperand(7));
   int32_t O2 = tryGetI32(Call.getArgOperand(8));
 
-  auto Address = BuildRwAddress(Descriptor->ResourceKindLogical, *C0, *C1, *C2, *MipOrSampleIndex, O0, O1, O2);
+  auto WSlice = *C2;
+  if (Descriptor->ResourceKindLogical == llvm::air::Texture::texture3d &&
+      Handle->resource_class == ResourceClass::UAV) {
+    auto *OOB = ir.CreateICmpUGE(WSlice, ir.CreateTrunc(ir.CreateLShr(Descriptor->Metadata, 32uLL), air.getIntTy()));
+    WSlice = ir.CreateAdd(WSlice, ir.CreateTrunc(Descriptor->Metadata, air.getIntTy()));
+    WSlice = ir.CreateSelect(OOB, llvm::ConstantInt::getAllOnesValue(WSlice->getType()), WSlice);
+  }
+
+  auto Address = BuildRwAddress(Descriptor->ResourceKindLogical, *C0, *C1, WSlice, *MipOrSampleIndex, O0, O1, O2);
   if (!Address)
     return Address.takeError();
 
@@ -1464,7 +1479,9 @@ Converter::EmitGetDimensions(CallInst &Call) {
     case Texture::texture3d:
       C1 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::width, *Level);
       C2 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::height, *Level);
-      C3 = air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::depth, *Level);
+      C3 = Handle->resource_class == ResourceClass::UAV
+               ? ir.CreateTrunc(ir.CreateLShr(Descriptor->Metadata, 32uLL), air.getIntTy())
+               : air.CreateTextureQuery(Texture, Descriptor->ResourceHandle, Texture::depth, *Level);
       break;
     case Texture::texturecube:
     case Texture::depthcube:
@@ -2454,7 +2471,13 @@ Converter::EmitAtomicRMW(const CallInst &Call) {
   if (!Z)
     return Z.takeError();
 
-  auto Address = BuildRwAddress(Texture->ResourceKindLogical, *X, *Y, *Z, ir.getInt32(0), 0, 0, 0);
+  auto WSlice = *Z;
+  if (Texture->ResourceKindLogical == llvm::air::Texture::texture3d) {
+    auto *OOB = ir.CreateICmpUGE(WSlice, ir.CreateTrunc(ir.CreateLShr(Texture->Metadata, 32uLL), air.getIntTy()));
+    WSlice = ir.CreateAdd(WSlice, ir.CreateTrunc(Texture->Metadata, air.getIntTy()));
+    WSlice = ir.CreateSelect(OOB, llvm::ConstantInt::getAllOnesValue(WSlice->getType()), WSlice);
+  }
+  auto Address = BuildRwAddress(Texture->ResourceKindLogical, *X, *Y, WSlice, ir.getInt32(0), 0, 0, 0);
   if (!Address)
     return Address.takeError();
   auto [Position, Slice, Unused] = *Address;
@@ -2519,7 +2542,13 @@ Converter::EmitAtomicCmpXchg(const CallInst &Call) {
   if (!Z)
     return Z.takeError();
 
-  auto Address = BuildRwAddress(Texture->ResourceKindLogical, *X, *Y, *Z, ir.getInt32(0), 0, 0, 0);
+  auto WSlice = *Z;
+  if (Texture->ResourceKindLogical == llvm::air::Texture::texture3d) {
+    auto *OOB = ir.CreateICmpUGE(WSlice, ir.CreateTrunc(ir.CreateLShr(Texture->Metadata, 32uLL), air.getIntTy()));
+    WSlice = ir.CreateAdd(WSlice, ir.CreateTrunc(Texture->Metadata, air.getIntTy()));
+    WSlice = ir.CreateSelect(OOB, llvm::ConstantInt::getAllOnesValue(WSlice->getType()), WSlice);
+  }
+  auto Address = BuildRwAddress(Texture->ResourceKindLogical, *X, *Y, WSlice, ir.getInt32(0), 0, 0, 0);
   if (!Address)
     return Address.takeError();
   auto [Position, Slice, Unused] = *Address;
