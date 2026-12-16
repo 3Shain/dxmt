@@ -553,6 +553,9 @@ public:
 
     view_descriptor.format = metal_format.PixelFormat;
 
+    UINT FirstWSlice = 0;
+    UINT WSize = 0;
+
     switch (ViewDesc.ViewDimension) {
     case D3D12_UAV_DIMENSION_TEXTURE1D: {
       view_descriptor.type = WMTTextureType2DArray;
@@ -602,17 +605,19 @@ public:
       view_descriptor.miplevelCount = 1;
       view_descriptor.firstArraySlice = 0;
       view_descriptor.arraySize = 1;
+      FirstWSlice = ViewDesc.Texture3D.FirstWSlice;
+      if (ViewDesc.Texture3D.WSize == ~0u)
+        WSize = std::max<UINT>(desc_.DepthOrArraySize >> ViewDesc.Texture3D.MipSlice, 1u) - ViewDesc.Texture3D.FirstWSlice;
+      else
+        WSize = ViewDesc.Texture3D.WSize;
       View = texture->createView(view_descriptor);
-      if (ViewDesc.Texture3D.FirstWSlice > 0) {
-        ERR("3D UAV with WSlice unsupported");
-      }
       break;
     }
     default:
       return E_INVALIDARG;
     }
 
-    return Heap->AddUnorderedAccessView(Index, texture.ptr(), View);
+    return Heap->AddUnorderedAccessView(Index, texture.ptr(), View, FirstWSlice, WSize);
   };
 
   virtual HRESULT STDMETHODCALLTYPE

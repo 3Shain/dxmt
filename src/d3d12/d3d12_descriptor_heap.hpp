@@ -135,7 +135,8 @@ public:
 
   virtual HRESULT AddConstantBufferView(UINT Index, UINT64 VA, UINT32 SizeInBytes) = 0;
 
-  virtual HRESULT AddUnorderedAccessView(UINT Index, Texture *Texture, TextureViewKey View) = 0;
+  virtual HRESULT
+  AddUnorderedAccessView(UINT Index, Texture *Texture, TextureViewKey View, UINT FirstWSlice, UINT WSize) = 0;
 
   virtual HRESULT AddUnorderedAccessView(UINT Index, Buffer *Buffer, BufferViewKey View, BufferSlice Slice) = 0;
 
