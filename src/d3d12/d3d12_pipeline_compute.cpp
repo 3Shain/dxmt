@@ -51,7 +51,7 @@ public:
     rootsig.next = nullptr;
 
     SM50_SHADER_COMMON_DATA common;
-    common.flags = {};
+    common.flags = SM50_SHADER_FLAG_ARRAY_REINTERPRETATION;
     common.type = SM50_SHADER_COMMON;
     common.metal_version = SM50_SHADER_METAL_310;
     common.next = &rootsig;

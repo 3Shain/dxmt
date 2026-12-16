@@ -330,6 +330,7 @@ convert_dxbc_vertex_hull_shader(
       {
           .sampleNaNToZero = bool(shader_flags & SM50_SHADER_FLAG_SAMPLE_NAN_TO_ZERO),
           .defuseFma = bool(shader_flags & SM50_SHADER_FLAG_DEFUSE_FMA),
+          .arrayReinterpretation = bool(shader_flags & SM50_SHADER_FLAG_ARRAY_REINTERPRETATION),
       },
       builder, nulldbg
   );
@@ -967,6 +968,7 @@ convert_dxbc_tesselator_domain_shader(
       {
           .sampleNaNToZero = bool(shader_flags & SM50_SHADER_FLAG_SAMPLE_NAN_TO_ZERO),
           .defuseFma = bool(shader_flags & SM50_SHADER_FLAG_DEFUSE_FMA),
+          .arrayReinterpretation = bool(shader_flags & SM50_SHADER_FLAG_ARRAY_REINTERPRETATION),
       },
       builder, nulldbg
   );

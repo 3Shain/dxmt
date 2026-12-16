@@ -1464,9 +1464,14 @@ Converter::operator()(const InstLoadUAVTyped &load) {
     Address = LoadOperand(load.src_address, kMaskVecXY);
     ArrayIndex = LoadOperand(load.src_address, kMaskComponentZ);
     break;
-  case Texture::texture3d:
+  case Texture::texture3d: {
     Address = LoadOperand(load.src_address, kMaskVecXYZ);
+    auto WSlice = ir.CreateExtractElement(Address, 2);
+    OOB = ir.CreateICmpUGE(WSlice, ir.CreateTrunc(ir.CreateLShr(Tex->Metadata, 32uLL), air.getIntTy()));
+    WSlice = ir.CreateAdd(WSlice, ir.CreateTrunc(Tex->Metadata, air.getIntTy()));
+    Address = ir.CreateInsertElement(Address, WSlice, 2);
     break;
+  }
   default: // invalid type
     return;
   }
@@ -1516,9 +1521,14 @@ Converter::operator()(const InstStoreUAVTyped &store) {
     Address = LoadOperand(store.src_address, kMaskVecXY);
     ArrayIndex = LoadOperand(store.src_address, kMaskComponentZ);
     break;
-  case Texture::texture3d:
+  case Texture::texture3d: {
     Address = LoadOperand(store.src_address, kMaskVecXYZ);
+    auto WSlice = ir.CreateExtractElement(Address, 2);
+    OOB = ir.CreateICmpUGE(WSlice, ir.CreateTrunc(ir.CreateLShr(Tex->Metadata, 32uLL), air.getIntTy()));
+    WSlice = ir.CreateAdd(WSlice, ir.CreateTrunc(Tex->Metadata, air.getIntTy()));
+    Address = ir.CreateInsertElement(Address, WSlice, 2);
     break;
+  }
   default: // invalid type
     return;
   }
@@ -2119,7 +2129,9 @@ Converter::operator()(const InstResourceInfo &resinfo) {
   case Texture::texture3d:
     X = air.CreateTextureQuery(Tex->Texture, Tex->Handle, Texture::width, Level);
     Y = air.CreateTextureQuery(Tex->Texture, Tex->Handle, Texture::height, Level);
-    Z = air.CreateTextureQuery(Tex->Texture, Tex->Handle, Texture::depth, Level);
+    Z = std::holds_alternative<SrcOperandUAV>(resinfo.src_resource)
+            ? ir.CreateTrunc(ir.CreateLShr(Tex->Metadata, 32uLL), air.getIntTy())
+            : air.CreateTextureQuery(Tex->Texture, Tex->Handle, Texture::depth, Level);
     break;
   default:
     return;
@@ -2133,11 +2145,17 @@ Converter::operator()(const InstResourceInfo &resinfo) {
   case llvm::air::Texture::texture2d_ms_array:
   case llvm::air::Texture::depth_2d_ms:
   case llvm::air::Texture::depth_2d_ms_array:
+    Level = ir.getInt32(0);
     break;
   default:
     MipCount = air.CreateTextureQuery(Tex->Texture, Tex->Handle, Texture::num_mip_levels, ir.getInt32(0));
     break;
   }
+
+  auto *OutOfRange = ir.CreateICmpUGE(Level, MipCount);
+  X = ir.CreateSelect(OutOfRange, ir.getInt32(0), X);
+  Y = ir.CreateSelect(OutOfRange, ir.getInt32(0), Y);
+  Z = ir.CreateSelect(OutOfRange, ir.getInt32(0), Z);
 
   switch (resinfo.modifier) {
   case InstResourceInfo::M::none: {
@@ -2467,9 +2485,14 @@ Converter::operator()(const InstAtomicBinOp &atomic) {
       Address = LoadOperand(atomic.dst_address, kMaskVecXY);
       ArrayIndex = LoadOperand(atomic.dst_address, kMaskComponentZ);
       break;
-    case Texture::texture3d:
+    case Texture::texture3d: {
       Address = LoadOperand(atomic.dst_address, kMaskVecXYZ);
+      auto WSlice = ir.CreateExtractElement(Address, 2);
+      OOB = ir.CreateICmpUGE(WSlice, ir.CreateTrunc(ir.CreateLShr(Tex->Metadata, 32uLL), air.getIntTy()));
+      WSlice = ir.CreateAdd(WSlice, ir.CreateTrunc(Tex->Metadata, air.getIntTy()));
+      Address = ir.CreateInsertElement(Address, WSlice, 2);
       break;
+    }
     default:
       return;
     }
@@ -2505,10 +2528,12 @@ Converter::operator()(const InstAtomicImmCmpExchange &atomic) {
   if (Tex) {
     llvm::Value *Address = nullptr;
     llvm::Value *ArrayIndex = nullptr;
+    llvm::Value *OOB = nullptr;
 
     switch (Tex->Logical) {
     case Texture::texture_buffer:
       Address = LoadOperand(atomic.dst_address, kMaskComponentX);
+      OOB = ir.CreateICmpUGE(Address, DecodeTextureBufferElement(Tex->Metadata));
       Address = ir.CreateAdd(Address, DecodeTextureBufferOffset(Tex->Metadata));
       break;
     case Texture::texture1d:
@@ -2527,12 +2552,19 @@ Converter::operator()(const InstAtomicImmCmpExchange &atomic) {
       Address = LoadOperand(atomic.dst_address, kMaskVecXY);
       ArrayIndex = LoadOperand(atomic.dst_address, kMaskComponentZ);
       break;
-    case Texture::texture3d:
+    case Texture::texture3d: {
       Address = LoadOperand(atomic.dst_address, kMaskVecXYZ);
+      auto WSlice = ir.CreateExtractElement(Address, 2);
+      OOB = ir.CreateICmpUGE(WSlice, ir.CreateTrunc(ir.CreateLShr(Tex->Metadata, 32uLL), air.getIntTy()));
+      WSlice = ir.CreateAdd(WSlice, ir.CreateTrunc(Tex->Metadata, air.getIntTy()));
+      Address = ir.CreateInsertElement(Address, WSlice, 2);
       break;
+    }
     default:
       return;
     }
+    if (OOB)
+      Address = ir.CreateSelect(OOB, llvm::ConstantInt::getAllOnesValue(Address->getType()), Address);
     auto [Value, Flag_DISCARDED] = air.CreateAtomicCmpXchg(
         Tex->Texture, Tex->Handle, Address, LoadOperand(atomic.src0, kMaskAll), LoadOperand(atomic.src1, kMaskAll),
         ArrayIndex

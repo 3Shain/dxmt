@@ -2534,9 +2534,13 @@ public:
                   slice = pUAV->bufferSlice()](ArgumentEncodingContext &enc) mutable {
             enc.bindOutputBuffer<PipelineStage::Compute>(Slot, forward_rc(buffer), viewId, forward_rc(counter), slice);
           });
+        } else if (auto metadata = pUAV->metadata()) {
+          EmitST([=, texture = pUAV->texture(), viewId = pUAV->viewId()](ArgumentEncodingContext &enc) mutable {
+            enc.bindOutputTexture<PipelineStage::Compute>(Slot, forward_rc(texture), viewId, metadata);
+          });
         } else {
           EmitST([=, texture = pUAV->texture(), viewId = pUAV->viewId()](ArgumentEncodingContext &enc) mutable {
-            enc.bindOutputTexture<PipelineStage::Compute>(Slot, forward_rc(texture), viewId);
+            enc.bindOutputTexture<PipelineStage::Compute>(Slot, forward_rc(texture), viewId, 0);
           });
         }
         ResolveSRVHazard<PipelineStage::Compute>(pUAV);
@@ -2905,9 +2909,13 @@ public:
                     slice = pUAV->bufferSlice()](ArgumentEncodingContext &enc) mutable {
               enc.bindOutputBuffer<PipelineStage::Pixel>(Slot, forward_rc(buffer), viewId, forward_rc(counter), slice);
             });
+          } else if (auto metadata = pUAV->metadata()) {
+            EmitST([=, texture = pUAV->texture(), viewId = pUAV->viewId()](ArgumentEncodingContext &enc) mutable {
+              enc.bindOutputTexture<PipelineStage::Pixel>(Slot, forward_rc(texture), viewId, metadata);
+            });
           } else {
             EmitST([=, texture = pUAV->texture(), viewId = pUAV->viewId()](ArgumentEncodingContext &enc) mutable {
-              enc.bindOutputTexture<PipelineStage::Pixel>(Slot, forward_rc(texture), viewId);
+              enc.bindOutputTexture<PipelineStage::Pixel>(Slot, forward_rc(texture), viewId, 0);
             });
           }
 
@@ -5091,9 +5099,13 @@ public:
               slice = pUAV->bufferSlice()](ArgumentEncodingContext &enc) mutable {
           enc.bindOutputBuffer<PipelineStage::Pixel>(slot, forward_rc(buffer), viewId, forward_rc(counter), slice);
         });
+      } else if (auto metadata = pUAV->metadata()) {
+        EmitST([=, texture = pUAV->texture(), viewId = pUAV->viewId()](ArgumentEncodingContext &enc) mutable {
+          enc.bindOutputTexture<PipelineStage::Pixel>(slot, forward_rc(texture), viewId, metadata);
+        });
       } else {
         EmitST([=, texture = pUAV->texture(), viewId = pUAV->viewId()](ArgumentEncodingContext &enc) mutable {
-          enc.bindOutputTexture<PipelineStage::Pixel>(slot, forward_rc(texture), viewId);
+          enc.bindOutputTexture<PipelineStage::Pixel>(slot, forward_rc(texture), viewId, 0);
         });
       }
     }
@@ -5104,9 +5116,13 @@ public:
               slice = pUAV->bufferSlice()](ArgumentEncodingContext &enc) mutable {
           enc.bindOutputBuffer<PipelineStage::Compute>(slot, forward_rc(buffer), viewId, forward_rc(counter), slice);
         });
+      } else if (auto metadata = pUAV->metadata()) {
+        EmitST([=, texture = pUAV->texture(), viewId = pUAV->viewId()](ArgumentEncodingContext &enc) mutable {
+          enc.bindOutputTexture<PipelineStage::Compute>(slot, forward_rc(texture), viewId, metadata);
+        });
       } else {
         EmitST([=, texture = pUAV->texture(), viewId = pUAV->viewId()](ArgumentEncodingContext &enc) mutable {
-          enc.bindOutputTexture<PipelineStage::Compute>(slot, forward_rc(texture), viewId);
+          enc.bindOutputTexture<PipelineStage::Compute>(slot, forward_rc(texture), viewId, 0);
         });
       }
     }

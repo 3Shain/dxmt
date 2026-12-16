@@ -20,7 +20,9 @@ struct TextureOperationInfo {
   bool is_mipmaped;
 };
 
-TextureOperationInfo TextureInfo[] = {
+TextureOperationInfo const &
+AIRBuilder::GetTextureInfo(Texture::ResourceKind Kind) {
+static TextureOperationInfo TextureInfo[] = {
     // texture_buffer,
     {"texture_buffer_1d", false, 1, false, false, false, false},
     // texture1d,
@@ -54,6 +56,8 @@ TextureOperationInfo TextureInfo[] = {
     // depth_2d_ms_array,
     {"depth_2d_ms_array", true, 2, false, true, true, false},
 };
+  return TextureInfo[GetReinterpretedKind(Kind)];
+}
 
 std::string
 AIRBuilder::getTypeOverloadSuffix(Type *Ty, Signedness Sign) {
@@ -105,7 +109,7 @@ AIRBuilder::CreateAtomicRMW(
     const Texture &Texture, Value *Handle, AtomicRMWInst::BinOp Op, Value *Pos, Value *ValVec4, Value *ArrayIndex
 ) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   if (Texture.sample_type != Texture::sample_int && Texture.sample_type != Texture::sample_uint) {
     debug << "invalid operation: atomic operation on non integer texture.\n";
@@ -138,7 +142,7 @@ AIRBuilder::CreateAtomicRMW(
 
   if (TexInfo.is_array) {
     Tys.push_back(getIntTy());
-    Ops.push_back(ArrayIndex);
+    Ops.push_back(ArrayIndex ? ArrayIndex : getInt(0));
   }
 
   Tys.push_back(getTexelType(Texture));
@@ -208,7 +212,7 @@ AIRBuilder::CreateAtomicCmpXchg(
     const Texture &Texture, Value *Handle, Value *Pos, Value *CmpVec4, Value *NewVec4, Value *ArrayIndex
 ) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   if (Texture.sample_type != Texture::sample_int && Texture.sample_type != Texture::sample_uint) {
     debug << "invalid operation: atomic operation on non integer texture.\n";
@@ -243,7 +247,7 @@ AIRBuilder::CreateAtomicCmpXchg(
 
   if (TexInfo.is_array) {
     Tys.push_back(getIntTy());
-    Ops.push_back(ArrayIndex);
+    Ops.push_back(ArrayIndex ? ArrayIndex : getInt(0));
   }
 
   AllocaInst *Alloca = builder.CreateAlloca(TyTexel, 0u);
@@ -278,14 +282,13 @@ AIRBuilder::CreateAtomicCmpXchg(
 Type *
 AIRBuilder::getTextureHandleType(Texture::ResourceKind Kind) {
   assert(Kind <= Texture::last_resource_kind);
-  return getOrCreateStructType(std::format("struct._{}_t", TextureInfo[Kind].air_symbol_suffix))
-      ->getPointerTo(1);
+  return getOrCreateStructType(std::format("struct._{}_t", GetTextureInfo(Kind).air_symbol_suffix))->getPointerTo(1);
 };
 
 Type *
 AIRBuilder::getTexelType(const Texture &Texture) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &info = TextureInfo[Texture.kind];
+  auto &info = GetTextureInfo(Texture.kind);
   if (info.is_depth)
     return getFloatTy(); // depth texture must return a single float
   if (Texture.sample_type == Texture::sample_float)
@@ -304,7 +307,7 @@ AIRBuilder::getTexelType(const Texture &Texture) {
 Type *
 AIRBuilder::getTexelGatherType(const Texture &Texture) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &info = TextureInfo[Texture.kind];
+  auto &info = GetTextureInfo(Texture.kind);
   if (info.is_depth)
     return getFloatTy(4); // depth texture gather must return float4
   return getTexelType(Texture);
@@ -313,14 +316,14 @@ AIRBuilder::getTexelGatherType(const Texture &Texture) {
 Type *
 AIRBuilder::getTextureSampleCoordType(const Texture &Texture) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &info = TextureInfo[Texture.kind];
+  auto &info = GetTextureInfo(Texture.kind);
   return getFloatTy(info.coord_dimension);
 }
 
 Type *
 AIRBuilder::getTextureRWPositionType(const Texture &Texture) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &info = TextureInfo[Texture.kind];
+  auto &info = GetTextureInfo(Texture.kind);
   if (info.is_cube) {
     return getIntTy(2);
   }
@@ -333,7 +336,7 @@ AIRBuilder::CreateSampleCommon(
     bool ArgsControlBit, Value *Args1, Value *Args2
 ) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   auto &Context = getContext();
   auto Attrs = AttributeList::get(
@@ -374,10 +377,10 @@ AIRBuilder::CreateSampleCommon(
 
   if (TexInfo.is_array) {
     Tys.push_back(getIntTy());
-    Ops.push_back(ArrayIndex);
+    Ops.push_back(ArrayIndex ? ArrayIndex : getInt(0));
   }
 
-  switch (Texture.kind) {
+  switch (GetReinterpretedKind(Texture.kind)) {
   case Texture::texture1d:
   case Texture::texture1d_array:
     Tys.push_back(getBoolTy());
@@ -434,7 +437,7 @@ AIRBuilder::CreateSampleCmpCommon(
     Value *Offset, bool ArgsControlBit, Value *Args1, Value *Args2
 ) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   if (!TexInfo.is_depth) {
     debug << "invalid operation: compare on non depth texture.\n";
@@ -478,13 +481,13 @@ AIRBuilder::CreateSampleCmpCommon(
 
   if (TexInfo.is_array) {
     Tys.push_back(getIntTy());
-    Ops.push_back(ArrayIndex);
+    Ops.push_back(ArrayIndex ? ArrayIndex : getInt(0));
   }
 
   Tys.push_back(getFloatTy());
   Ops.push_back(Reference);
 
-  switch (Texture.kind) {
+  switch (GetReinterpretedKind(Texture.kind)) {
   case Texture::depth2d:
   case Texture::depth2d_array:
     Tys.push_back(getBoolTy());
@@ -526,7 +529,7 @@ AIRBuilder::CreateSampleGrad(
     Value *DerivY, Value *MinLOD, const int32_t Offset[3]
 ) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   auto &Context = getContext();
   auto Attrs = AttributeList::get(
@@ -566,7 +569,7 @@ AIRBuilder::CreateSampleGrad(
 
   if (TexInfo.is_array) {
     Tys.push_back(getIntTy());
-    Ops.push_back(ArrayIndex);
+    Ops.push_back(ArrayIndex ? ArrayIndex : getInt(0));
   }
 
   Tys.push_back(getTextureSampleCoordType(Texture));
@@ -582,7 +585,7 @@ AIRBuilder::CreateSampleGrad(
   Tys.push_back(getFloatTy());
   Ops.push_back(MinLOD);
 
-  switch (Texture.kind) {
+  switch (GetReinterpretedKind(Texture.kind)) {
   case Texture::texture1d:
   case Texture::texture1d_array:
     Tys.push_back(getBoolTy());
@@ -633,7 +636,7 @@ AIRBuilder::CreateRead(
     bool DeviceCoherent
 ) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   auto &Context = getContext();
   auto Attrs = AttributeList::get(
@@ -669,7 +672,7 @@ AIRBuilder::CreateRead(
 
   if (TexInfo.is_array) {
     Tys.push_back(getIntTy());
-    Ops.push_back(ArrayIndex);
+    Ops.push_back(ArrayIndex ? ArrayIndex : getInt(0));
   }
 
   if (TexInfo.is_ms) {
@@ -706,7 +709,7 @@ AIRBuilder::CreateWrite(
     bool DeviceCoherent
 ) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   auto &Context = getContext();
   auto Attrs = AttributeList::get(
@@ -735,7 +738,7 @@ AIRBuilder::CreateWrite(
 
   if (TexInfo.is_array) {
     Tys.push_back(getIntTy());
-    Ops.push_back(ArrayIndex);
+    Ops.push_back(ArrayIndex ? ArrayIndex : getInt(0));
   }
 
   Tys.push_back(getTexelType(Texture));
@@ -766,7 +769,7 @@ AIRBuilder::CreateGather(
     Value *Component
 ) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   auto &Context = getContext();
   auto Attrs = AttributeList::get(
@@ -806,10 +809,10 @@ AIRBuilder::CreateGather(
 
   if (TexInfo.is_array) {
     Tys.push_back(getIntTy());
-    Ops.push_back(ArrayIndex);
+    Ops.push_back(ArrayIndex ? ArrayIndex : getInt(0));
   }
 
-  switch (Texture.kind) {
+  switch (GetReinterpretedKind(Texture.kind)) {
   case Texture::texture2d:
   case Texture::texture2d_array:
   case Texture::depth2d:
@@ -851,7 +854,7 @@ AIRBuilder::CreateGatherCompare(
     Value *Offset
 ) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   if (!TexInfo.is_depth) {
     debug << "invalid operation: compare on non depth texture.\n";
@@ -894,13 +897,13 @@ AIRBuilder::CreateGatherCompare(
 
   if (TexInfo.is_array) {
     Tys.push_back(getIntTy());
-    Ops.push_back(ArrayIndex);
+    Ops.push_back(ArrayIndex ? ArrayIndex : getInt(0));
   }
 
   Tys.push_back(getFloatTy());
   Ops.push_back(Reference);
 
-  switch (Texture.kind) {
+  switch (GetReinterpretedKind(Texture.kind)) {
   case Texture::depth2d:
   case Texture::depth2d_array:
     Tys.push_back(getBoolTy());
@@ -932,7 +935,7 @@ AIRBuilder::CreateGatherCompare(
 Value *
 AIRBuilder::CreateTextureQuery(const Texture &Texture, Value *Handle, Texture::Query Query, Value *Level) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   static const char *QUERIES[] = {
       "get_width", "get_height", "get_depth", "get_array_size", "get_num_mip_levels", "get_num_samples",
@@ -983,7 +986,7 @@ AIRBuilder::CreateTextureQuery(const Texture &Texture, Value *Handle, Texture::Q
 Value *
 AIRBuilder::CreateCalculateLOD(const Texture &Texture, Value *Handle, Value *Sampler, Value *Coord, bool Clamped) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   auto &Context = getContext();
   auto Attrs = AttributeList::get(
@@ -1031,7 +1034,7 @@ AIRBuilder::CreateCalculateLOD(const Texture &Texture, Value *Handle, Value *Sam
 std::pair<Value *, Value *>
 AIRBuilder::CreateCalculateLOD(const Texture &Texture, Value *Handle, Value *Sampler, Value *Coord) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   auto &Context = getContext();
   auto Attrs = AttributeList::get(
@@ -1086,7 +1089,7 @@ AIRBuilder::CreateCalculateLOD(const Texture &Texture, Value *Handle, Value *Sam
 CallInst *
 AIRBuilder::CreateTextureFence(const Texture &Texture, Value *Handle) {
   assert(Texture.kind <= Texture::last_resource_kind);
-  auto &TexInfo = TextureInfo[Texture.kind];
+  auto &TexInfo = GetTextureInfo(Texture.kind);
 
   auto &Context = getContext();
   auto Attrs = AttributeList::get(

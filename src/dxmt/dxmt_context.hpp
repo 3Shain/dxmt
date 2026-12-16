@@ -97,7 +97,14 @@ struct UnorderedAccessViewBinding {
   Rc<Buffer> buffer;
   Rc<Texture> texture;
   Rc<Counter> counter;
-  BufferSlice slice;
+  union {
+    BufferSlice slice;
+    uint64_t metadata;
+  };
+  UnorderedAccessViewBinding() {
+    viewId = 0;
+    slice = {};
+  }
 };
 
 struct StreamOutputBinding {
@@ -472,7 +479,7 @@ public:
   template <PipelineStage stage>
   void bindOutputBuffer(unsigned slot, Rc<Buffer> &&buffer, uint64_t viewId, Rc<Counter> &&counter, BufferSlice slice);
 
-  template <PipelineStage stage> void bindOutputTexture(unsigned slot, Rc<Texture> &&texture, uint64_t viewId);
+  template <PipelineStage stage> void bindOutputTexture(unsigned slot, Rc<Texture> &&texture, uint64_t viewId, uint64_t metadata);
 
   void bindStreamOutputBuffer(unsigned slot, unsigned offset, Rc<Buffer> &&buffer, Rc<Buffer> &&counter) {
     auto &entry = so_[slot];
@@ -957,22 +964,24 @@ ArgumentEncodingContext::bindOutputBuffer<PipelineStage::Pixel>(
 template <>
 inline void
 ArgumentEncodingContext::bindOutputTexture<PipelineStage::Compute>(
-    unsigned slot, Rc<Texture> &&texture, uint64_t viewId
+    unsigned slot, Rc<Texture> &&texture, uint64_t viewId, uint64_t metadata
 ) {
   auto &entry = cs_uav_[slot];
   entry.buffer = {};
   entry.texture = std::move(texture);
   entry.viewId = viewId;
+  entry.metadata = metadata;
 }
 template <>
 inline void
 ArgumentEncodingContext::bindOutputTexture<PipelineStage::Pixel>(
-    unsigned slot, Rc<Texture> &&texture, uint64_t viewId
+    unsigned slot, Rc<Texture> &&texture, uint64_t viewId, uint64_t metadata
 ) {
   auto &entry = om_uav_[slot];
   entry.buffer = {};
   entry.texture = std::move(texture);
   entry.viewId = viewId;
+  entry.metadata = metadata;
 }
 
 template <PipelineStage stage>

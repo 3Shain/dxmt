@@ -72,6 +72,11 @@ TextureMetadata(uint32_t array_length, float min_lod) {
   return ((uint64_t)array_length << 32) | (uint64_t)std::bit_cast<uint32_t>(min_lod);
 }
 
+inline uint64_t
+UAV3DMetadata(uint32_t wsize, uint32_t first_wslice) {
+  return ((uint64_t)wsize << 32) | (uint64_t)first_wslice;
+}
+
 class MTLD3D12DescriptorHeapImpl : public MTLD3D12Pageable<MTLD3D12DescriptorHeap> {
 
   D3D12_DESCRIPTOR_HEAP_DESC desc_;
@@ -199,7 +204,7 @@ public:
   }
 
   virtual HRESULT
-  AddUnorderedAccessView(UINT Index, Texture *Texture, TextureViewKey View) {
+  AddUnorderedAccessView(UINT Index, Texture *Texture, TextureViewKey View, UINT FirstWSlice, UINT WSize) {
     if (Index >= descriptors_.size())
       return E_INVALIDARG;
     auto &cpu_storage = descriptors_[Index];
@@ -210,7 +215,7 @@ public:
       auto &texture_view = Texture->view(View);
       auto &gpu_storage = mapped_argument_buffer_[Index];
       gpu_storage.UAVTexture.resource_id = texture_view.gpuResourceID;
-      gpu_storage.UAVTexture.metadata = TextureMetadata(Texture->arrayLength(View), 0);
+      gpu_storage.UAVTexture.metadata = UAV3DMetadata(WSize, FirstWSlice);
     }
     return S_OK;
   }

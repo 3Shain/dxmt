@@ -74,10 +74,32 @@ struct D3D11ShaderResourceView : ID3D11ShaderResourceView1 {
   virtual void ReleasePrivate() = 0;
 };
 
+struct BufferSliceOrMetadata {
+  union {
+    BufferSlice slice;
+    uint64_t metadata;
+  };
+  BufferSliceOrMetadata() {
+    slice = {};
+  }
+
+  BufferSliceOrMetadata &
+  operator=(const BufferSlice &copy) {
+    slice = copy;
+    return *this;
+  }
+
+  BufferSliceOrMetadata &
+  operator=(const uint64_t copy) {
+    metadata = copy;
+    return *this;
+  }
+};
+
 struct D3D11UnorderedAccessView : ID3D11UnorderedAccessView1 {
   Com<D3D11ResourceCommon, false> resource_{};
   Buffer *buffer_{};
-  BufferSlice slice_{};
+  BufferSliceOrMetadata slice_{};
   Texture *texture_{};
   uint64_t view_id_{};
   Rc<Counter> counter_;
@@ -90,7 +112,11 @@ struct D3D11UnorderedAccessView : ID3D11UnorderedAccessView1 {
   };
   BufferSlice
   bufferSlice() const {
-    return slice_;
+    return slice_.slice;
+  };
+  uint64_t
+  metadata() const {
+    return slice_.metadata;
   };
   Rc<Texture>
   texture() const {
