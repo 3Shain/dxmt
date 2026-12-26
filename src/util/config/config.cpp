@@ -41,7 +41,13 @@ namespace dxmt {
 
 
   const static ProfileList g_profiles = {{
-    { R"(\\(GenshinImpact|YuanShen|ZenlessZoneZero)\.exe$)", {{
+    { R"(\\(GenshinImpact|YuanShen)\.exe$)", {{
+      { "dxgi.customDeviceDesc",   "AMD Radeon Pro 5300M" },
+      { "dxgi.customVendorId",     "1002" },
+      { "dxgi.customDeviceId",     "7340" },
+      { "d3d11.sampleNaNToZero",   "True" },
+    }} },
+    { R"(\\(ZenlessZoneZero)\.exe$)", {{
       { "dxgi.customDeviceDesc",   "AMD Radeon Pro 5300M" },
       { "dxgi.customVendorId",     "1002" },
       { "dxgi.customDeviceId",     "7340" },
