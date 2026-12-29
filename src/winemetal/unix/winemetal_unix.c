@@ -2757,10 +2757,14 @@ _WMTBootstrapRegister(void *obj) {
   mach_port_t rp = params->mach_port;
   mach_port_t bp;
 
-  if (task_get_bootstrap_port(mach_task_self(), &bp) != KERN_SUCCESS)
-    return STATUS_UNSUCCESSFUL;
-  NTSTATUS ret = bootstrap_register2(bp, params->name, rp, 0) != KERN_SUCCESS ? STATUS_UNSUCCESSFUL : STATUS_SUCCESS;
-  mach_port_deallocate(mach_task_self(), bp);
+  NTSTATUS ret = STATUS_UNSUCCESSFUL;
+  if (task_get_bootstrap_port(mach_task_self(), &bp) == KERN_SUCCESS) {
+    if (bootstrap_register2(bp, params->name, rp, 0) == KERN_SUCCESS)
+      ret = STATUS_SUCCESS;
+    mach_port_deallocate(mach_task_self(), bp);
+  }
+  // Registration copies the right. Drop the local reference from createMachPort.
+  mach_port_deallocate(mach_task_self(), rp);
   return ret;
 }
 
@@ -2800,7 +2804,8 @@ _MTLSharedEvent_createMachPort(void *obj) {
   // The eventPort method returns a send right that's owned by the handle.
   // We need to add our own send right since we're keeping the port but releasing the handle.
   // This increments the send right count so the port remains valid.
-  mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_SEND, 1);
+  if (mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_SEND, 1) != KERN_SUCCESS)
+    port = MACH_PORT_NULL;
   
   params->ret_mach_port = port;
   [handle release];
@@ -2813,6 +2818,8 @@ _MTLDevice_newSharedEventWithMachPort(void *obj) {
   id<MTLDevice> device = (id<MTLDevice>)params->device;
   id<MTLDeviceSPI> deviceSPI = (id<MTLDeviceSPI>)device;
   params->ret_event = (obj_handle_t)[deviceSPI newSharedEventWithMachPort:params->mach_port];
+  // Metal retains its own reference. Release the send right from bootstrap_look_up.
+  mach_port_deallocate(mach_task_self(), params->mach_port);
   return STATUS_SUCCESS;
 }
 
