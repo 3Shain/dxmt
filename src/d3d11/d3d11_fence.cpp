@@ -5,19 +5,26 @@
 
 namespace dxmt {
 
+// Wine exposes private runtime data on resources, not sync objects.
+// The Metal event remains the only synchronization primitive.
+struct SharedFenceData {
+  char tag[8];
+  char name[54];
+};
+static constexpr char fence_tag[8] = "DXMTF01";
+static_assert(sizeof(SharedFenceData) == 62);
+
 class MTLD3D11FenceImpl : public MTLD3D11DeviceChild<MTLD3D11Fence> {
 public:
-  MTLD3D11FenceImpl(MTLD3D11Device *pDevice, WMT::Reference<WMT::SharedEvent> event, D3DKMT_HANDLE handle) :
-      MTLD3D11DeviceChild<MTLD3D11Fence>(pDevice) {
-    this->event = std::move(event);
-    local_kmt = handle;
-  };
+  explicit MTLD3D11FenceImpl(MTLD3D11Device *pDevice) :
+      MTLD3D11DeviceChild<MTLD3D11Fence>(pDevice) {}
 
   ~MTLD3D11FenceImpl() {
     if (local_kmt) {
-      D3DKMT_DESTROYSYNCHRONIZATIONOBJECT destroy = {};
-      destroy.hSyncObject = local_kmt;
-      D3DKMTDestroySynchronizationObject(&destroy);
+      D3DKMT_DESTROYALLOCATION destroy = {};
+      destroy.hDevice = m_parent->GetLocalD3DKMT();
+      destroy.hResource = local_kmt;
+      D3DKMTDestroyAllocation(&destroy);
     }
   };
 
@@ -91,47 +98,52 @@ public:
 HRESULT
 CreateFence(MTLD3D11Device *pDevice, UINT64 InitialValue, D3D11_FENCE_FLAG Flags, REFIID riid, void **ppFence) {
   bool shared = !!(Flags & (D3D11_FENCE_FLAG_SHARED | D3D11_FENCE_FLAG_SHARED_CROSS_ADAPTER));
-  auto event = pDevice->GetMTLDevice().newSharedEvent();
-  D3DKMT_HANDLE local_kmt = 0;
+  auto fence = Com(new MTLD3D11FenceImpl(pDevice));
+  fence->event = pDevice->GetMTLDevice().newSharedEvent();
+  if (!fence->event)
+    return E_FAIL;
   if (shared) {
     if (!(pDevice->GetLocalD3DKMT() & 0xc0000000)) {
       ERR("D3D11Fence: Invalid device handle");
       return E_FAIL;
     }
-    D3DKMT_CREATESYNCHRONIZATIONOBJECT2 create = {};
+    SharedFenceData data = {};
+    memcpy(data.tag, fence_tag, sizeof(fence_tag));
+    MakeUniqueSharedName(data.name);
+    D3DKMT_CREATEALLOCATION create = {};
     create.hDevice = pDevice->GetLocalD3DKMT();
-    create.Info.Type = D3DDDI_FENCE;
-    create.Info.Flags.Shared = 1;
-    create.Info.Flags.NtSecuritySharing = 1;
-    if (D3DKMTCreateSynchronizationObject2(&create)) {
-      ERR("D3D11Fence: Failed to create D3DKMT handle");
+    create.pPrivateRuntimeData = &data;
+    create.PrivateRuntimeDataSize = sizeof(data);
+    create.Flags.StandardAllocation = 1;
+    create.NumAllocations = 1;
+    D3DDDI_ALLOCATIONINFO2 allocationInfo = {};
+    create.pAllocationInfo2 = &allocationInfo;
+    D3DKMT_CREATESTANDARDALLOCATION standardAllocation = {};
+    create.pStandardAllocation = &standardAllocation;
+    standardAllocation.Type = D3DKMT_STANDARDALLOCATIONTYPE_EXISTINGHEAP;
+    create.Flags.ExistingSysMem = 1;
+    D3DDDI_ALLOCATIONINFO systemMem = {};
+    allocationInfo.pSystemMem = &systemMem;
+    create.Flags.CreateResource = 1;
+    create.Flags.CreateShared = 1;
+    create.Flags.NtSecuritySharing = 1;
+    if (D3DKMTCreateAllocation2(&create)) {
+      ERR("D3D11Fence: Failed to create shared resource");
       return E_FAIL;
     }
-    local_kmt = create.hSyncObject;
+    fence->local_kmt = create.hResource;
 
-    mach_port_t mach_port = event.createMachPort();
+    mach_port_t mach_port = fence->event.createMachPort();
     if (!mach_port) {
       ERR("D3D11Fence: Failed to create mach port for shared fence");
       return E_FAIL;
     }
-    char mach_port_name[54];
-    MakeUniqueSharedName(mach_port_name);
-    if (!WMTBootstrapRegister(mach_port_name, mach_port)) {
+    if (!WMTBootstrapRegister(data.name, mach_port)) {
       ERR("D3D11Fence: Failed to register mach port for shared fence");
       return E_FAIL;
     }
-    D3DKMT_ESCAPE escape = {};
-    escape.Type = D3DKMT_ESCAPE_UPDATE_RESOURCE_WINE;
-    escape.pPrivateDriverData = mach_port_name;
-    escape.PrivateDriverDataSize = sizeof(mach_port_name);
-    escape.hContext = local_kmt;
-    if (!D3DKMTEscape(&escape)) {
-      ERR("D3D11Fence: Failed to escape mach port for shared fence");
-      return E_FAIL;
-    }
   }
-  event.signalValue(InitialValue);
-  auto fence = Com(new MTLD3D11FenceImpl(pDevice, std::move(event), local_kmt));
+  fence->event.signalValue(InitialValue);
   return fence->QueryInterface(riid, ppFence);
 }
 
@@ -148,43 +160,68 @@ OpenSharedFence(MTLD3D11Device *pDevice, HANDLE hResource,
   if (ppFence == nullptr)
     return S_FALSE;
 
-  char mach_port_name[54];
+  SharedFenceData data = {};
 
   D3DKMT_QUERYRESOURCEINFOFROMNTHANDLE query = {};
   query.hDevice = pDevice->GetLocalD3DKMT();
   query.hNtHandle = hResource;
-  query.pPrivateRuntimeData = mach_port_name;
-  query.PrivateRuntimeDataSize = sizeof(mach_port_name);
 
   if (D3DKMTQueryResourceInfoFromNtHandle(&query)) {
     WARN(str::format("OpenSharedFence: Failed to query resource: ", hResource));
     return E_INVALIDARG;
   }
 
-  if (query.PrivateRuntimeDataSize != sizeof(mach_port_name)) {
-    WARN(str::format("OpenSharedFence: Unexpected size: ", query.PrivateRuntimeDataSize));
+  if (query.PrivateRuntimeDataSize != sizeof(data) || query.NumAllocations != 1 ||
+      query.TotalPrivateDriverDataSize || query.ResourcePrivateDriverDataSize)
     return E_INVALIDARG;
-  }
 
-  D3DKMT_OPENSYNCOBJECTFROMNTHANDLE2 open = {};
+  auto fence = Com(new MTLD3D11FenceImpl(pDevice));
+  D3DDDI_OPENALLOCATIONINFO2 alloc = {};
+  D3DKMT_OPENRESOURCEFROMNTHANDLE open = {};
+  char dummy;
+
   open.hDevice = pDevice->GetLocalD3DKMT();
   open.hNtHandle = hResource;
+  open.NumAllocations = 1;
+  open.pOpenAllocationInfo2 = &alloc;
+  open.pPrivateRuntimeData = &data;
+  open.PrivateRuntimeDataSize = query.PrivateRuntimeDataSize;
+  open.pTotalPrivateDriverDataBuffer = &dummy;
+  open.TotalPrivateDriverDataBufferSize = 0;
 
-  if (D3DKMTOpenSyncObjectFromNtHandle2(&open)) {
+  if (D3DKMTOpenResourceFromNtHandle(&open)) {
     WARN(str::format("OpenSharedFence: Failed to open resource: ", hResource));
     return E_INVALIDARG;
   }
 
+  // Keep the local resource for CreateSharedHandle, including on an imported fence.
+  fence->local_kmt = open.hResource;
+  if (open.hSyncObject) {
+    D3DKMT_DESTROYSYNCHRONIZATIONOBJECT destroySync = {};
+    destroySync.hSyncObject = open.hSyncObject;
+    D3DKMTDestroySynchronizationObject(&destroySync);
+  }
+  if (open.hKeyedMutex) {
+    D3DKMT_DESTROYKEYEDMUTEX destroyMutex = {};
+    destroyMutex.hKeyedMutex = open.hKeyedMutex;
+    D3DKMTDestroyKeyedMutex(&destroyMutex);
+  }
+
+  if (open.hSyncObject || open.hKeyedMutex || memcmp(data.tag, fence_tag, sizeof(fence_tag)) || data.name[53] ||
+      strncmp(data.name, "DXMT_shared_resource_", 21) ||
+      strspn(data.name + 21, "0123456789abcdef") != 32)
+    return E_INVALIDARG;
+
   mach_port_t mach_port;
-  if (!WMTBootstrapLookUp(mach_port_name, &mach_port)) {
-    ERR("ImportSharedTexture: Failed to look up mach port");
+  if (!WMTBootstrapLookUp(data.name, &mach_port)) {
+    ERR("OpenSharedFence: Failed to look up mach port");
     return E_INVALIDARG;
   }
 
-  auto fence = Com(new MTLD3D11FenceImpl(
-      pDevice,
-      pDevice->GetMTLDevice().newSharedEventWithMachPort(mach_port),
-      open.hSyncObject));
+  fence->event = pDevice->GetMTLDevice().newSharedEventWithMachPort(mach_port);
+  if (!fence->event)
+    return E_FAIL;
+
   return fence->QueryInterface(riid, ppFence);
 }
 
